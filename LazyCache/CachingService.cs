@@ -2,6 +2,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.FSharp.Core;
 
 namespace LazyCache
 {
@@ -29,9 +30,9 @@ namespace LazyCache
         /// <summary>
         ///     Gets an item stored with <see cref="Add{T}"/>.
         /// </summary>
-        public bool TryGetValue<T>(string key, out T value)
+        public FSharpValueOption<T> TryFind<T>(string key)
         {
-            return cache.TryGetValue(key, out value);
+            return cache.TryGetValue(key, out T value) ? FSharpValueOption<T>.NewValueSome(value) : FSharpValueOption<T>.ValueNone;
         }
 
         /// <summary>
