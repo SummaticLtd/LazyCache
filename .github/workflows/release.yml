@@ -1,0 +1,53 @@
+name: Release to Azure Artifacts
+
+on:
+  workflow_dispatch:
+
+env:
+  DOTNET_SKIP_FIRST_TIME_EXPERIENCE: true
+  DOTNET_CLI_TELEMETRY_OPTOUT: true
+
+jobs:
+  release:
+    # The Azure login trusts master only
+    if: github.ref == 'refs/heads/master'
+    runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET SDK
+        uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Test
+        run: dotnet test LazyCache.slnx -c Release
+
+      - name: Pack
+        run: dotnet pack LazyCache/LazyCache.csproj -c Release -o nupkgs -p:ContinuousIntegrationBuild=true
+
+      - name: Azure login (OIDC)
+        uses: azure/login@v2
+        with:
+          client-id: ${{ vars.AZURE_CLIENT_ID }}
+          tenant-id: 674b8323-e86f-49d2-831f-8da2225520d7
+          allow-no-subscriptions: true
+
+      - name: Feed credentials
+        uses: actions/github-script@v9
+        with:
+          script: |
+            // 499b84ac-... is the Azure DevOps resource
+            const { stdout } = await exec.getExecOutput('az', ['account', 'get-access-token', '--resource', '499b84ac-1321-427f-aa17-267ca6975798', '--query', 'accessToken', '-o', 'tsv'], { silent: true })
+            const token = stdout.trim()
+            core.setSecret(token)
+            core.exportVariable('NuGetPackageSourceCredentials_SummaticFeed', `Username=az;Password=${token}`)
+
+      - name: Push to Azure Artifacts
+        # No --skip-duplicate: releasing an unchanged version must fail, not pass having published nothing
+        run: dotnet nuget push "nupkgs/*.nupkg" --source SummaticFeed --api-key az --configfile .github/release.nuget.config
