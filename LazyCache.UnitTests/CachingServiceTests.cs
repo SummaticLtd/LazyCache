@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Caching.Memory;
+using Microsoft.FSharp.Core;
 using NUnit.Framework;
 
 namespace LazyCache.UnitTests
@@ -48,8 +49,7 @@ namespace LazyCache.UnitTests
         public void AddThenGetReturnsCachedObject()
         {
             sut.Add(TestKey, "testObject", Policy);
-            Assert.IsTrue(sut.TryGetValue<string>(TestKey, out var actual));
-            Assert.AreEqual("testObject", actual);
+            Assert.AreEqual(FSharpValueOption<string>.NewValueSome("testObject"), sut.TryFind<string>(TestKey));
         }
 
         [Test]
@@ -57,33 +57,27 @@ namespace LazyCache.UnitTests
         {
             sut.Add(TestKey, "testObject", new MemoryCacheEntryOptions { AbsoluteExpiration = DateTimeOffset.Now.AddSeconds(1) });
             Thread.Sleep(1500);
-            Assert.IsFalse(sut.TryGetValue<string>(TestKey, out _));
+            Assert.IsTrue(sut.TryFind<string>(TestKey).IsNone);
         }
 
         [Test]
         public void RemovedItemCannotBeRetrievedFromCache()
         {
             sut.Add(TestKey, new object(), Policy);
-            Assert.IsTrue(sut.TryGetValue<object>(TestKey, out _));
+            Assert.IsTrue(sut.TryFind<object>(TestKey).IsSome);
             sut.Remove(TestKey);
-            Assert.IsFalse(sut.TryGetValue<object>(TestKey, out _));
+            Assert.IsTrue(sut.TryFind<object>(TestKey).IsNone);
         }
 
         [Test]
-        public void TryGetReturnsCachedValueAndTrue()
+        public void TryFindReturnsCachedValueOrNone()
         {
             string val = "Test Value";
             string key = "testkey";
             sut.Add(key, val, Policy);
 
-            var contains = sut.TryGetValue<string>(key, out var value);
-
-            Assert.IsTrue(contains);
-            Assert.AreEqual(value, val);
-
-            var contains2 = sut.TryGetValue<string>("invalidkey", out var value2);
-
-            Assert.IsFalse(contains2);
+            Assert.AreEqual(FSharpValueOption<string>.NewValueSome(val), sut.TryFind<string>(key));
+            Assert.IsTrue(sut.TryFind<string>("invalidkey").IsNone);
         }
 
         [Test]
